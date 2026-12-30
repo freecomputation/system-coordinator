@@ -1,0 +1,5 @@
+{
+  "interval": 15,
+  "confirmations": 3,
+  "max_age": 60
+}

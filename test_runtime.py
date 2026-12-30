@@ -1,0 +1,101 @@
+"""Exercise the real CLI, private record and journal locking on GNU/Linux."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from records import Journal, LIMIT, folder
+from trinity_matrix import frame
+from tuning import update
+
+ROOT = Path(__file__).resolve().parent
+
+
+def cli(*args, data=''):
+    return subprocess.run([sys.executable, '-B', ROOT / 'queen', *args], input=data,
+                          capture_output=True, text=True, timeout=10)
+
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        state = patch.dict(os.environ, XDG_STATE_HOME=tmp.name)
+        state.start()
+        self.addCleanup(state.stop)
+
+    def test_replay_never_writes_or_runs_live_actions(self):
+        fixture = (ROOT / 'examples' / 'trial.jsonl').read_text('ascii')
+        result = cli('replay', '--json', data=fixture)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        records = [json.loads(row) for row in result.stdout.splitlines()]
+        self.assertEqual([row['mode'] for row in records], [
+            'starting', 'waiting', 'ready', 'waiting', 'waiting', 'waiting',
+            'ready', 'recovery', 'recovery', 'stopping'])
+        self.assertEqual(records[-2]['reasons'], ['fallback'])
+        self.assertFalse(folder().exists())
+
+    def test_malformed_or_excessive_replay(self):
+        for line in ('', '{}x', '[]', '{"private": "ignored"}', 'x' * 4097):
+            result = cli('replay', data=line)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn('private', result.stderr)
+
+    def test_invalid_kernel_pair(self):
+        self.assertEqual(cli('ready', '--expected', 'abc').returncode, 2)
+        self.assertEqual(cli('ready', '--expected', 'abc', '--fallback', 'abc').returncode, 2)
+
+    def test_history_survives_reopen_and_bounds_storage(self):
+        self.assertEqual(Journal.read(), [])
+        with Journal() as journal:
+            for i in range(LIMIT + 1):
+                record = frame({'kernel': 'fallback'}, 123, i, 10)
+                journal.remember(dict(record, remaining=0))
+            with self.assertRaises(BlockingIOError):
+                with Journal():
+                    self.fail('second writer entered')
+        records = Journal.read()
+        self.assertEqual(len(records), LIMIT)
+        self.assertEqual(records[0]['at'], 1)
+        path = folder() / 'history.json'
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(cli('history', '--json').returncode, 0)
+        summary = json.loads(cli('matrix', '--json').stdout)
+        self.assertEqual(summary['history']['fallback_boots'], 1)
+
+    def test_corrupt_history_is_preserved(self):
+        folder().mkdir(mode=0o700)
+        path = folder() / 'history.json'
+        path.write_bytes(b'broken')
+        with self.assertRaises(ValueError):
+            with Journal():
+                self.fail('invalid history accepted')
+        self.assertEqual(path.read_bytes(), b'broken')
+        self.assertEqual(cli('history').returncode, 2)
+
+    def test_invalid_change_preserves_last_settings(self):
+        valid = {'interval': 15, 'confirmations': 3, 'max_age': 60}
+        current = {'optional_work': 'allow', 'facts': {'noqed': 'monitoring'}}
+        config = Path(os.environ['XDG_STATE_HOME']) / 'watch.json'
+        for raw in ('{}', '{"interval":5,"interval":10}', 'invalid', '0' * 2000):
+            config.write_text(raw, encoding='ascii')
+            self.assertEqual(update(valid, config, current), (valid, 'rejected'))
+        config.write_text(json.dumps(valid), encoding='ascii')
+        config.chmod(0o600)
+        self.assertEqual(update(valid, config, current), (valid, 'unchanged'))
+        config.chmod(0o666)
+        self.assertEqual(update(valid, config, current), (valid, 'rejected'))
+
+    def test_history_does_not_follow_file_link(self):
+        folder().mkdir(mode=0o700)
+        (folder() / 'history.json').symlink_to('missing')
+        self.assertRaises(OSError, Journal.read)
+
+
+if __name__ == '__main__':
+    unittest.main()
