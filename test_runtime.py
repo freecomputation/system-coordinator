@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from records import Journal, LIMIT, folder
-from trinity_matrix import frame
+from event_matrix import frame
 from tuning import update
 
 ROOT = Path(__file__).resolve().parent
@@ -28,6 +28,14 @@ class RuntimeTests(unittest.TestCase):
         state = patch.dict(os.environ, XDG_STATE_HOME=tmp.name)
         state.start()
         self.addCleanup(state.stop)
+
+    def test_component_names(self):
+        self.assertEqual(folder().name, 'system-coordinator')
+        result = cli('event-matrix', '--json')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        origins = json.loads(result.stdout)['origins']
+        self.assertEqual(origins['security-guardian'], 'security-guardian')
+        self.assertFalse(folder().exists())
 
     def test_replay_never_writes_or_runs_live_actions(self):
         fixture = (ROOT / 'examples' / 'trial.jsonl').read_text('ascii')
@@ -65,7 +73,7 @@ class RuntimeTests(unittest.TestCase):
         path = folder() / 'history.json'
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(cli('history', '--json').returncode, 0)
-        summary = json.loads(cli('matrix', '--json').stdout)
+        summary = json.loads(cli('event-matrix', '--json').stdout)
         self.assertEqual(summary['history']['fallback_boots'], 1)
 
     def test_corrupt_history_is_preserved(self):
@@ -80,7 +88,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_invalid_change_preserves_last_settings(self):
         valid = {'interval': 15, 'confirmations': 3, 'max_age': 60}
-        current = {'optional_work': 'allow', 'facts': {'noqed': 'monitoring'}}
+        current = {'optional_work': 'allow', 'facts': {'security-guardian': 'monitoring'}}
         config = Path(os.environ['XDG_STATE_HOME']) / 'watch.json'
         for raw in ('{}', '{"interval":5,"interval":10}', 'invalid', '0' * 2000):
             config.write_text(raw, encoding='ascii')

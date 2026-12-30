@@ -30,7 +30,7 @@ python3 -B benchmark.py --live-seconds 600
 
 Record the kernel, Python version, power state, workload and interval
 privately. Repeat at least three times on AC and again on battery. Compare
-the same workload with Queen stopped. The live test reports probe latency,
+the same workload with `system-coordinator` stopped. The live test reports probe latency,
 sample count, CPU cost as a percentage of one core including waited-for
 children and the Python process's peak resident memory. It omits journal
 writes. Measure an actual foreground watch separately before shipping.
@@ -40,7 +40,7 @@ trial. Never describe synthetic or VM timings as X200 measurements.
 ## Qualification
 
 Before any service rollout, compare each observation with its owning
-component. Test an unavailable system bus, delayed watchdog, failed Noqed
+component. Test an unavailable system bus, delayed watchdog, failed security-guardian
 collector, missing AC sensor, suspend between confirmations, disk pressure
 and a read-only state directory. Verify that a previous hold is still
 explained and that unavailable observations stay unknown. Run the full

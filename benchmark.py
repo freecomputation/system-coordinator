@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local Linux costs for Mind and, optionally, Queen's read-only system probes."""
+"""Local Linux costs for decision-engine and, optionally, system-coordinator's read-only system probes."""
 
 import argparse
 import json
@@ -7,11 +7,11 @@ import resource
 import statistics
 import time
 
-from mind import Mind
+from decision_engine import DecisionEngine
 from observations import observe
 
 READY = {'system': 'running', 'kernel': 'untracked', 'memory': 'available',
-         'power': 'external', 'storage': 'available', 'noqed': 'monitoring'}
+         'power': 'external', 'storage': 'available', 'security-guardian': 'monitoring'}
 SCENARIO = (READY, dict(READY, memory='low'), READY, READY, READY)
 
 
@@ -24,12 +24,12 @@ def cpu():
 
 
 def benchmark(live_seconds):
-    mind = Mind()
+    engine = DecisionEngine()
     costs = []
     for _ in range(200):
         start = time.perf_counter_ns()
         for index in range(100):
-            mind.step(SCENARIO[index % len(SCENARIO)])
+            engine.step(SCENARIO[index % len(SCENARIO)])
         costs.append((time.perf_counter_ns() - start) / 100)
     report = {
         'synthetic_decisions': 20000,
@@ -37,16 +37,16 @@ def benchmark(live_seconds):
         'p95_ns_per_decision': round(sorted(costs)[189]),
     }
     if live_seconds:
-        mind = Mind()
+        engine = DecisionEngine()
         samples = []
         start_cpu = cpu()
         start = time.monotonic()
         deadline = start + live_seconds
         while time.monotonic() < deadline:
             began = time.perf_counter_ns()
-            mind.step(observe())
+            engine.step(observe())
             samples.append((time.perf_counter_ns() - began) / 1000000)
-            delay = max(0, min(mind.delay(), deadline - time.monotonic()))
+            delay = max(0, min(engine.delay(), deadline - time.monotonic()))
             time.sleep(delay)
         elapsed = time.monotonic() - start
         report.update(probe_count=len(samples), elapsed_s=round(elapsed, 3),

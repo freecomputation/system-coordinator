@@ -1,6 +1,6 @@
-"""Queen's decision rules. No I/O, privileged operations or stored authority."""
+"""Decision rules for system-coordinator. No I/O, privileged operations or stored authority."""
 
-from trinity_matrix import snapshot
+from event_matrix import snapshot
 
 MESSAGES = {
     'settling': 'Waiting for consecutive good observations before resuming.',
@@ -9,7 +9,7 @@ MESSAGES = {
     'maintenance': 'The system is in rescue or emergency mode.',
     'degraded': 'The system manager reports failed units.',
     'system-unknown': 'System readiness is unavailable.',
-    'fallback': 'The fallback kernel booted. Review the trial with Rook.',
+    'fallback': 'The fallback kernel booted. Review the trial in the recovery-manager block.',
     'different': 'The running release matches neither trial entry.',
     'kernel-unknown': 'The kernel release could not be checked.',
     'battery': 'Defer optional work until external power returns.',
@@ -18,13 +18,13 @@ MESSAGES = {
     'memory-unknown': 'Available memory could not be measured.',
     'storage-low': 'Free space on the root filesystem is low.',
     'storage-unknown': 'Free space on the root filesystem is unknown.',
-    'noqed-high': 'Noqed reports a high finding. Check its report.',
-    'noqed-review': 'Noqed has findings to review.',
-    'noqed-degraded': 'Noqed reports incomplete monitoring or unknown findings.',
-    'noqed-inactive': 'The Noqed service is inactive.',
-    'noqed-failed': 'The Noqed service failed. Review its own report.',
-    'noqed-transition': 'Wait for the Noqed service to settle.',
-    'noqed-unknown': 'The Noqed service state is unavailable.',
+    'security-guardian-high': 'security-guardian reports a high finding. Check its report.',
+    'security-guardian-review': 'security-guardian has findings to review.',
+    'security-guardian-degraded': 'security-guardian reports incomplete monitoring or unknown findings.',
+    'security-guardian-inactive': 'The security-guardian service is inactive.',
+    'security-guardian-failed': 'The security-guardian service failed. Review its own report.',
+    'security-guardian-transition': 'Wait for the security-guardian service to settle.',
+    'security-guardian-unknown': 'The security-guardian service state is unavailable.',
 }
 
 
@@ -50,8 +50,8 @@ def decide(values, remaining=0):
     for resource in ('memory', 'storage'):
         if facts[resource] != 'available':
             reasons.append(resource + '-' + facts[resource])
-    if facts['noqed'] != 'monitoring':
-        reasons.append('noqed-' + facts['noqed'])
+    if facts['security-guardian'] != 'monitoring':
+        reasons.append('security-guardian-' + facts['security-guardian'])
 
     if type(remaining) is not int or remaining < 0 or remaining > 2:
         raise ValueError('invalid stability window')
@@ -64,7 +64,7 @@ def decide(values, remaining=0):
         mode = 'starting'
     elif state == 'maintenance' or facts['kernel'] in ('fallback', 'different'):
         mode = 'recovery'
-    elif state == 'degraded' or facts['noqed'] in ('high', 'review', 'degraded', 'inactive', 'failed'):
+    elif state == 'degraded' or facts['security-guardian'] in ('high', 'review', 'degraded', 'inactive', 'failed'):
         mode = 'review'
     elif any(item.endswith('-unknown') for item in reasons):
         mode = 'observing'
@@ -125,7 +125,7 @@ def headroom(value, minimum):
     return 'available' if value >= minimum else 'low'
 
 
-class Mind:
+class DecisionEngine:
     """React immediately to a hold. Require stability before a restart."""
 
     def __init__(self, interval=30, confirm_start=False):

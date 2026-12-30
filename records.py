@@ -9,7 +9,7 @@ import re
 import stat
 import tempfile
 
-from trinity_matrix import FIELDS, frame
+from event_matrix import FIELDS, frame
 from self_repair import eligible, recover
 from tuning import unique
 
@@ -20,7 +20,7 @@ MAX_BYTES = 65536
 def folder():
     selected = Path(os.environ.get('XDG_STATE_HOME', ''))
     base = selected if selected.is_absolute() else Path.home() / '.local' / 'state'
-    return base / 'queen'
+    return base / 'system-coordinator'
 
 
 def read_records(path):

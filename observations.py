@@ -7,8 +7,8 @@ import shutil
 import subprocess
 import time
 
-from mind import headroom, kernel_state, power_state
-from trinity_matrix import FIELDS
+from decision_engine import headroom, kernel_state, power_state
+from event_matrix import FIELDS
 
 MIB = 1024 * 1024
 MIN_MEMORY = 256 * MIB
@@ -38,8 +38,8 @@ def service_state(state):
     return 'unknown'
 
 
-def noqed_state(output, now_us):
-    """Use only Noqed's aggregate notification. A live unit alone is insufficient."""
+def guardian_state(output, now_us):
+    """Use only security-guardian's aggregate notification. A live unit alone is insufficient."""
     fields = {}
     for line in output.splitlines():
         name, marker, value = line.partition('=')
@@ -120,9 +120,9 @@ def observe(expected=None, fallback=None):
     system = systemctl('is-system-running')
     if system not in FIELDS['system']:
         system = 'unknown'
-    status = systemctl('show', '--all', 'noqed.service',
+    status = systemctl('show', '--all', 'security-guardian.service',
                        '--property=LoadState,ActiveState,StatusText,WatchdogTimestampMonotonic')
-    service = noqed_state(status, time.monotonic_ns() // 1000)
+    service = guardian_state(status, time.monotonic_ns() // 1000)
     memory = available_memory(read_text(Path('/proc/meminfo'), 32768))
     try:
         free = shutil.disk_usage('/').free
@@ -134,5 +134,5 @@ def observe(expected=None, fallback=None):
         'power': power(),
         'memory': headroom(memory, MIN_MEMORY),
         'storage': headroom(free, MIN_ROOT_SPACE),
-        'noqed': service,
+        'security-guardian': service,
     }

@@ -1,4 +1,4 @@
-"""Raphael repairs only the coordinator's own bounded, private observation history."""
+"""self-repair restores only the coordinator's own bounded, private observation history."""
 
 import os
 import stat

@@ -3,12 +3,12 @@
 import itertools
 import unittest
 
-from mind import MESSAGES, Mind, decide
-from trinity_matrix import FIELDS
+from decision_engine import MESSAGES, DecisionEngine, decide
+from event_matrix import FIELDS
 
 
 def check_system(system):
-    labels = ('kernel', 'power', 'memory', 'storage', 'noqed')
+    labels = ('kernel', 'power', 'memory', 'storage', 'security-guardian')
     count = allowed = 0
     for values in itertools.product(*(FIELDS[name] for name in labels)):
         observed = dict(zip(labels, values))
@@ -29,7 +29,7 @@ def check_system(system):
             raise AssertionError(observed)
         if kernel == 'fallback' and 'fallback' not in actual['reasons']:
             raise AssertionError(observed)
-        if service == 'failed' and 'noqed-failed' not in actual['reasons']:
+        if service == 'failed' and 'security-guardian-failed' not in actual['reasons']:
             raise AssertionError(observed)
         count += 1
         if permitted:
@@ -40,13 +40,13 @@ def check_system(system):
 class CompleteTable(unittest.TestCase):
     def test_all_eight_reading_sequences(self):
         steady = {'system': 'running', 'kernel': 'expected', 'power': 'external',
-                  'memory': 'available', 'storage': 'available', 'noqed': 'monitoring'}
+                  'memory': 'available', 'storage': 'available', 'security-guardian': 'monitoring'}
         for values in itertools.product((False, True), repeat=8):
-            mind = Mind(confirm_start=True)
+            engine = DecisionEngine(confirm_start=True)
             consecutive = 0
             for available in values:
                 consecutive = consecutive + 1 if available else 0
-                current, event = mind.step(dict(steady, memory='available' if available else 'low'))
+                current, event = engine.step(dict(steady, memory='available' if available else 'low'))
                 if consecutive < 2:
                     self.assertEqual(current['optional_work'], 'hold')
                 if consecutive >= 3:

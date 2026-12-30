@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
-CORE = HERE.parent / 'lib/trinity/gilead' if HERE.name == 'bin' else HERE
+CORE = HERE.parent / 'lib/trinity/system-console' if HERE.name == 'bin' else HERE
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(CORE))
 from coordinator import main

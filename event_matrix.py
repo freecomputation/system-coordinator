@@ -1,4 +1,4 @@
-"""Matrix keeps observations distinct from the decisions that consume them."""
+"""event-matrix keeps observations distinct from the decisions that consume them."""
 
 FIELDS = {
     'system': ('initializing', 'starting', 'running', 'degraded', 'maintenance',
@@ -7,7 +7,7 @@ FIELDS = {
     'power': ('external', 'battery', 'unknown'),
     'memory': ('available', 'low', 'unknown'),
     'storage': ('available', 'low', 'unknown'),
-    'noqed': ('monitoring', 'high', 'review', 'degraded', 'inactive', 'failed', 'transition', 'unknown'),
+    'security-guardian': ('monitoring', 'high', 'review', 'degraded', 'inactive', 'failed', 'transition', 'unknown'),
 }
 
 ORIGINS = {
@@ -16,7 +16,7 @@ ORIGINS = {
     'power': 'power-supply',
     'memory': 'proc-meminfo',
     'storage': 'root-filesystem',
-    'noqed': 'systemd-noqed-unit',
+    'security-guardian': 'security-guardian',
 }
 
 
@@ -64,7 +64,7 @@ def pattern(records):
             fallback.add(boot)
         if facts.get('memory') == 'low':
             low_memory.add(boot)
-        if facts.get('noqed') == 'failed':
+        if facts.get('security-guardian') == 'failed':
             failed_service.add(boot)
     return {'boots': len(seen), 'fallback_boots': len(fallback),
-            'low_memory_boots': len(low_memory), 'noqed_failure_boots': len(failed_service)}
+            'low_memory_boots': len(low_memory), 'security_guardian_failure_boots': len(failed_service)}

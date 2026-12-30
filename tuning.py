@@ -44,7 +44,7 @@ def select(previous, proposed, decision):
     candidate = validate(proposed)
     if candidate == previous:
         return previous, 'unchanged'
-    if decision['optional_work'] != 'allow' or decision['facts']['noqed'] != 'monitoring':
+    if decision['optional_work'] != 'allow' or decision['facts']['security-guardian'] != 'monitoring':
         return previous, 'deferred'
     return candidate, 'applied'
 
