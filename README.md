@@ -66,4 +66,4 @@ bootloader, kernel, system units or security-guardian state. [GNU AGPL v3](LICEN
 
 ## Trinity projects
 
-[trinity](https://github.com/freecomputation/trinity) · [workstation-installer](https://github.com/freecomputation/workstation-installer) · [system-kernel](https://github.com/freecomputation/system-kernel) · **system-coordinator** · [security-guardian](https://github.com/freecomputation/security-guardian)
+[trinity](https://github.com/freecomputation/trinity) · [workstation-installer](https://github.com/freecomputation/workstation-installer) · [desktop-terminal](https://github.com/freecomputation/desktop-terminal) · [system-kernel](https://github.com/freecomputation/system-kernel) · **system-coordinator** · [security-guardian](https://github.com/freecomputation/security-guardian)
