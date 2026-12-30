@@ -9,7 +9,9 @@ import re
 import stat
 import tempfile
 
-from trinity_matrix import frame
+from trinity_matrix import FIELDS, frame
+from self_repair import eligible, recover
+from tuning import unique
 
 LIMIT = 32
 MAX_BYTES = 65536
@@ -34,7 +36,7 @@ def read_records(path):
         raw = stream.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise ValueError('oversized history')
-    payload = json.loads(raw)
+    payload = json.loads(raw, object_pairs_hook=unique)
     if (not isinstance(payload, dict) or payload.get('format') != 1
             or not isinstance(payload.get('records'), list) or len(payload['records']) > LIMIT):
         raise ValueError('unexpected history format')
@@ -45,6 +47,9 @@ def read_records(path):
                 or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z',
                                     row['time'])):
             raise ValueError('unexpected history record')
+        if (not isinstance(row['facts'], dict) or set(row['facts']) != set(FIELDS)
+                or type(row['at']) is not int or type(row['expires']) is not int):
+            raise ValueError('unexpected observation fields')
         valid = frame(row['facts'], row['boot'], row['at'], row['expires'] - row['at'])
         if type(row['remaining']) is not int or not 0 <= row['remaining'] <= 2:
             raise ValueError('invalid stability window')
@@ -55,6 +60,10 @@ def read_records(path):
 
 
 class Journal:
+    def __init__(self, repair=False):
+        self.repair = repair
+        self.recovered = False
+
     @staticmethod
     def read():
         return read_records(folder() / 'history.json')
@@ -70,26 +79,66 @@ class Journal:
         self.lock = os.open(root, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            self.records = read_records(self.path)
+            self.records = self._read()
+            self.signature = self._signature()
             return self
         except BaseException:
             os.close(self.lock)
             raise
 
+    def _signature(self):
+        try:
+            info = self.path.lstat()
+        except FileNotFoundError:
+            return None
+        return info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size
+
+    def _read(self):
+        try:
+            return read_records(self.path)
+        except (ValueError, TypeError, RecursionError):
+            if not self.repair or self.recovered:
+                raise
+            records = recover(self.path, read_records, self._restore, MAX_BYTES)
+            self.recovered = True
+            return records
+
+    def check(self):
+        if self.repair and self._signature() != self.signature:
+            recovered = self.recovered
+            records = self._read()
+            if recovered == self.recovered and records != self.records:
+                raise ValueError('history changed outside the coordinator')
+            self.records = records
+            self.signature = self._signature()
+
     def remember(self, record):
         now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         updated = (self.records + [dict(record, time=now)])[-LIMIT:]
+        if self.repair and self.records:
+            self._store(self.path.with_name('history.previous.json'), self.records)
+        self._store(self.path, updated)
+        self.records = updated
+        self.signature = self._signature()
+        return now
+
+    def _restore(self, records):
+        self._store(self.path, records)
+
+    def _store(self, destination, records):
+        if destination.is_symlink() or (
+                destination.exists() and not eligible(destination.lstat(), os.geteuid(), MAX_BYTES)
+                and destination != self.path):
+            raise ValueError('unexpected journal destination')
         with tempfile.TemporaryDirectory(dir=self.path.parent) as temporary:
             path = Path(temporary) / 'history.json'
             with path.open('x', encoding='ascii') as output:
                 os.fchmod(output.fileno(), 0o600)
-                json.dump({'format': 1, 'records': updated}, output, sort_keys=True)
+                json.dump({'format': 1, 'records': records}, output, sort_keys=True)
                 output.flush()
                 os.fsync(output.fileno())
-            os.replace(path, self.path)
+            os.replace(path, destination)
             os.fsync(self.lock)
-        self.records = updated
-        return now
 
     def __exit__(self, *args):
         os.close(self.lock)

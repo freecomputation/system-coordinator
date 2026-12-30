@@ -15,6 +15,7 @@ stream. Queen never suspends another process by force.
 | `ready` | Return 0 when conditions allow optional work, 1 on hold. |
 | `wait` | Require a stable start. Return 1 on shutdown or timeout. |
 | `watch` | Record changes in the foreground and stop on shutdown or Ctrl+C. |
+| `session` | Quiet login mode with bounded repair of the coordinator's own history. |
 | `history` | Show recorded observations under the current rules. |
 | `matrix` | Count distinct observed boots with fallback, low memory or a failed Noqed unit. |
 | `replay` | Read synthetic snapshots from standard input without touching the machine. |
@@ -48,12 +49,12 @@ External power needs affirmative evidence from the
 Machines without a power sensor may remain on hold. These are conservative
 starting values for optional jobs. Check each job's own requirements.
 
-Noqed supplies its [aggregate report](https://github.com/freecomputation/noqed/blob/7b7f5dde3c927615da89e7c332482abfe50fac18112c17916127be006ed8979e/noqed_core/daemon.py)
+Noqed supplies its [aggregate report](https://github.com/freecomputation/security-guardian/blob/7b7f5dde3c927615da89e7c332482abfe50fac18112c17916127be006ed8979e/noqed_core/daemon.py)
 through systemd. Queen reads the loaded unit's active state, status text
 and [watchdog timestamp](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html).
 High, review, unknown or degraded results hold work. So do a missing,
 malformed, future or stale heartbeat and an unrecognized status. The 120
-second limit matches the [referenced Noqed unit](https://github.com/freecomputation/noqed/blob/7b7f5dde3c927615da89e7c332482abfe50fac18112c17916127be006ed8979e/noqed_core/units.py).
+second limit matches the [referenced Noqed unit](https://github.com/freecomputation/security-guardian/blob/7b7f5dde3c927615da89e7c332482abfe50fac18112c17916127be006ed8979e/noqed_core/units.py).
 A heartbeat indicates liveness. It cannot date individual findings, prove
 integrity or replace a Noqed review. Queen does not rescan, enroll, repair
 or restart Noqed.
@@ -66,7 +67,7 @@ repeated changes within the last eight samples. During stable conditions
 it reduces polling. It checks recovery more promptly.
 
 For an optional live experiment, start a foreground watch with
-`./queen watch --tuning examples/tuning.json`. Use a private, user-owned
+`./system-coordinator watch --tuning examples/tuning.json`. Use a private, user-owned
 regular file for your own settings. A complete [profile](../examples/tuning.json)
 can be replaced while the process runs.
 
@@ -91,10 +92,25 @@ No such patch is included or applied here.
 
 ## Local records
 
-Only watch writes a journal. It keeps at most 32 changed observations under
+Watch and session mode write a journal. It keeps at most 32 changed observations under
 `$XDG_STATE_HOME/queen` or `~/.local/state/queen` using a private directory,
 one writer and atomic replacement. The journal contains times, boot times,
 coarse states and remaining confirmation counts. It omits raw service text,
-kernel release strings and device names. Keep it private. Invalid history
-stops recording and leaves the original file in place. Status and wait use
-independent live readings.
+kernel release strings and device names. Keep it private. A manual watch stops at invalid history and preserves the original.
+Status and wait use independent live readings.
+
+## Automatic recovery
+
+In session mode the coordinator keeps the previous validated record in
+`history.previous.json`. The `self-repair` block (Raphael) checks the file
+only after damage is detected. It accepts private, single-link regular files
+owned by the same user. It preserves a damaged original as
+`history.damaged.json`, restores the previous record atomically and reads it
+back. No stored record is accepted as a live observation.
+
+An absent or invalid checkpoint, an existing quarantine, a repeated failure
+or a different valid history appearing during the session stops recovery.
+There is no retry loop. Noqed references, kernel files, packages, user
+documents and system settings are outside this repair. A journal is a
+convenience for diagnosis and cannot prove integrity against another writer
+with the same account.

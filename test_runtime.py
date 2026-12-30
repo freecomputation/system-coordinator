@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 def cli(*args, data=''):
-    return subprocess.run([sys.executable, '-B', ROOT / 'queen', *args], input=data,
+    return subprocess.run([sys.executable, '-B', ROOT / 'system-coordinator', *args], input=data,
                           capture_output=True, text=True, timeout=10)
 
 
@@ -90,6 +90,48 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(update(valid, config, current), (valid, 'unchanged'))
         config.chmod(0o666)
         self.assertEqual(update(valid, config, current), (valid, 'rejected'))
+
+    def test_session_repairs_only_its_own_history_once(self):
+        with Journal(repair=True) as journal:
+            first = dict(frame({'kernel': 'fallback'}, 5, 1, 60), remaining=0)
+            second = dict(frame({'kernel': 'expected'}, 5, 2, 60), remaining=0)
+            journal.remember(first)
+            previous = Journal.read()
+            journal.remember(second)
+            path = folder() / 'history.json'
+            path.write_bytes(b'damaged')
+            journal.check()
+            self.assertTrue(journal.recovered)
+            self.assertEqual(Journal.read(), previous)
+            self.assertEqual((folder() / 'history.damaged.json').read_bytes(), b'damaged')
+            path.write_bytes(b'broken again')
+            self.assertRaises(ValueError, journal.check)
+            self.assertEqual(path.read_bytes(), b'broken again')
+        with self.assertRaises(FileExistsError):
+            with Journal(repair=True):
+                self.fail('quarantine overwritten')
+
+    def test_session_reopens_from_previous_valid_record(self):
+        record = dict(frame({'storage': 'low'}, 5, 1, 60), remaining=0)
+        with Journal(repair=True) as journal:
+            journal.remember(record)
+            journal.remember(record)
+        (folder() / 'history.json').write_bytes(b'broken')
+        with Journal(repair=True) as journal:
+            self.assertTrue(journal.recovered)
+            self.assertEqual(len(journal.records), 1)
+            self.assertEqual(journal.records[0]['facts']['storage'], 'low')
+            journal.check()
+
+    def test_session_declines_missing_backup(self):
+        folder().mkdir(mode=0o700)
+        path = folder() / 'history.json'
+        path.write_bytes(b'broken')
+        path.chmod(0o600)
+        with self.assertRaises(FileNotFoundError):
+            with Journal(repair=True):
+                self.fail('history overwritten')
+        self.assertEqual(path.read_bytes(), b'broken')
 
     def test_history_does_not_follow_file_link(self):
         folder().mkdir(mode=0o700)

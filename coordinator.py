@@ -1,0 +1,171 @@
+"""Queen coordinates optional work from a fresh system snapshot."""
+
+import argparse
+import json
+import os
+import sys
+import time
+
+from mind import MESSAGES, Mind, decide, kernel_state
+from observations import boot_time, observe
+from records import Journal
+from trinity_matrix import ORIGINS, current as fresh, frame, pattern
+from tuning import update
+
+
+def display(decision, event, as_json=False, when=None):
+    if as_json:
+        print(json.dumps({'event': event, 'time': when, **decision}, sort_keys=True), flush=True)
+        return
+    title = 'system-coordinator   %s   %s   optional work %s' % (
+        decision['mode'], event, decision['optional_work'])
+    print((when + '   ' if when else '') + title)
+    print('  ' + '   '.join('%s %s' % item for item in decision['facts'].items()))
+    for reason in decision['reasons']:
+        print('  - ' + MESSAGES[reason])
+    sys.stdout.flush()
+
+
+def replay(stream, as_json):
+    mind = Mind()
+    for number in range(1, 4098):
+        line = stream.readline(4097)
+        if not line:
+            break
+        if number > 4096 or len(line) > 4096:
+            raise ValueError('replay input exceeds limit')
+        if not line.strip():
+            continue
+        current, event = mind.step(json.loads(line))
+        if event:
+            display(current, event, as_json)
+    if mind.previous is None:
+        raise ValueError('replay needs at least one snapshot')
+
+
+def sample(args, lifetime=None):
+    boot = boot_time()
+    started = int(time.clock_gettime(time.CLOCK_BOOTTIME))
+    record = frame(observe(args.expected, args.fallback), boot, started, lifetime or args.interval * 2)
+    now = int(time.clock_gettime(time.CLOCK_BOOTTIME))
+    return record, fresh(record, boot, now)
+
+
+def matrix(as_json):
+    history = Journal.read()
+    summary = pattern(history)
+    if as_json:
+        print(json.dumps({'origins': ORIGINS, 'history': summary}, sort_keys=True))
+        return
+    print('Matrix   %d retained changes   %d observed boots' %
+          (len(history), summary['boots']))
+    for name, source in ORIGINS.items():
+        print('  %-10s  %s' % (name, source))
+    print('Boots with fallback %d   low memory %d   Noqed unit failure %d' %
+          (summary['fallback_boots'], summary['low_memory_boots'],
+           summary['noqed_failure_boots']))
+
+
+def coordinate(args, journal=None):
+    waiting = journal is None
+    mind = Mind(args.interval, confirm_start=waiting)
+    profile = {'interval': args.interval, 'confirmations': 2, 'max_age': 7200}
+    last_tuning = None
+    stop = time.clock_gettime(time.CLOCK_BOOTTIME) + args.timeout
+    while True:
+        if waiting and time.clock_gettime(time.CLOCK_BOOTTIME) >= stop:
+            return 1
+        lifetime = min(profile['max_age'], 2 * max(mind.interval, mind.delay()))
+        if journal:
+            journal.check()
+        record, facts = sample(args, lifetime)
+        current, event = mind.step(facts, record['boot'], record['at'], record['expires'])
+        if args.tuning:
+            profile, result = update(profile, args.tuning, current)
+            if result != last_tuning and result != 'unchanged':
+                print('Queen tuning ' + result, file=sys.stderr, flush=True)
+            last_tuning = result
+            if result == 'applied':
+                mind.interval = profile['interval']
+                mind.confirmations = profile['confirmations']
+                mind.quiet = 0
+        if event and journal:
+            record['facts'] = current['facts']
+            record['remaining'] = current['remaining']
+            when = journal.remember(record)
+            if args.command != 'session':
+                display(current, event, args.json, when)
+        if current['mode'] == 'stopping':
+            return 1 if waiting else 0
+        delay = min(mind.delay(), profile['max_age'] // 2)
+        # A slower schedule never extends an already observed sample.
+        delay = min(delay, max(5, lifetime - 5))
+        if waiting:
+            remaining = stop - time.clock_gettime(time.CLOCK_BOOTTIME)
+            if remaining <= 0:
+                return 1
+            if current['optional_work'] == 'allow':
+                return 0
+            delay = min(delay, remaining)
+        time.sleep(delay)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', nargs='?', default='status',
+                        choices=('status', 'ready', 'wait', 'watch', 'session', 'history', 'matrix', 'replay'))
+    parser.add_argument('--expected', help='exact release of the intended trial kernel')
+    parser.add_argument('--fallback', help='exact release of the known fallback')
+    parser.add_argument('--json', action='store_true', help='print one JSON object per event')
+    parser.add_argument('--interval', type=int, default=30, help='watch interval in seconds')
+    parser.add_argument('--timeout', type=int, default=1800, help='maximum wait in seconds')
+    parser.add_argument('--tuning', help='watch a local JSON profile while running')
+    args = parser.parse_args()
+    if args.tuning and args.command != 'watch':
+        parser.error('--tuning is available only with watch')
+    if not 1 <= args.timeout <= 86400:
+        parser.error('timeout must be between 1 and 86400 seconds')
+    if not 5 <= args.interval <= 3600:
+        parser.error('interval must be between 5 and 3600 seconds')
+    if args.command in ('replay', 'history', 'matrix') and (args.expected or args.fallback):
+        parser.error('recorded observations already contain the kernel comparison')
+    try:
+        kernel_state('validate', args.expected, args.fallback)
+    except ValueError:
+        parser.error('provide two distinct releases with --expected and --fallback')
+    try:
+        if args.command == 'replay':
+            replay(sys.stdin, args.json)
+        elif args.command == 'matrix':
+            matrix(args.json)
+        elif args.command == 'history':
+            records = Journal.read()
+            if not records and not args.json:
+                print('No recorded decisions.')
+            for row in records:
+                display(decide(row['facts'], row['remaining']), 'recorded', args.json, row['time'])
+        elif args.command in ('watch', 'session'):
+            if os.geteuid() == 0:
+                parser.error('watch runs as a regular user')
+            with Journal(repair=args.command == 'session') as journal:
+                return coordinate(args, journal)
+        elif args.command == 'wait':
+            return coordinate(args)
+        else:
+            _, facts = sample(args)
+            current = decide(facts)
+            if args.command == 'ready':
+                return 0 if current['optional_work'] == 'allow' else 1
+            display(current, 'current', args.json)
+        return 0
+    except KeyboardInterrupt:
+        return 130
+    except BlockingIOError:
+        print('The system-coordinator is already recording this account.', file=sys.stderr)
+    except (OSError, TypeError, ValueError, RecursionError):
+        print('Queen could not read the input or maintain its local record.', file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

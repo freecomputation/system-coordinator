@@ -1,8 +1,8 @@
 <div align="center">
 
-# Queen
+# system-coordinator
 
-**System coordination for [Trinity GNU/Linux](https://github.com/freecomputation/trinity)**
+**Queen · System coordination for [Trinity GNU/Linux](https://github.com/freecomputation/trinity)**
 
 [Try a replay](#try-a-replay) · [Matrix](trinity_matrix.py) · [Mind](mind.py) · [Live tuning](docs/operation.md#live-tuning) · [Reliability](docs/reliability.md)
 
@@ -29,26 +29,31 @@ live system state and writes no history.
 
 | Component | Responsibility |
 | --- | --- |
-| **Matrix** | Track where observations came from, age them out and count patterns across boots. |
-| **Mind** | Weigh the current facts, explain every hold and require stable readings after an interruption. |
-| **Queen** | Coordinate the wait, publish changes and keep a bounded local history. |
-| [Noqed](https://github.com/freecomputation/noqed) | Supply the independent security assessment. Queen cannot clear its findings. |
-| [King](https://github.com/freecomputation/king) | Own the kernel study. A trial compares two explicit release names. |
+| `event-matrix` | Track where observations came from, age them out and count patterns across boots. |
+| `decision-engine` | Weigh the current facts, explain every hold and require stable readings after an interruption. |
+| `system-coordinator` | Coordinate the wait, publish changes and keep a bounded local history. |
+| [`security-guardian`](https://github.com/freecomputation/security-guardian) | Supply the independent security assessment. Queen cannot clear its findings. |
+| [`system-kernel`](https://github.com/freecomputation/system-kernel) | Own the kernel study. A trial compares two explicit release names. |
+| `self-repair` | Recover the coordinator's private observation log once from a verified local copy. |
 
 ## On the workstation
 
+The Trinity workstation preview is designed to start a quiet, unprivileged coordinator
+at MATE login. No terminal is needed. A standalone checkout remains useful
+for testing. The original `./queen` command also works.
+
 ```sh
-./queen status
-./queen watch
+./system-coordinator status
+./system-coordinator watch
 ```
 
-Use Ctrl+C to leave the foreground watch. Run `./queen history` to review
-the last 32 changes or `./queen matrix` to see patterns by boot.
-`./queen watch --json` emits one line when a decision or its evidence changes.
+Only one writer is allowed. Use Ctrl+C to leave a foreground watch. Run `./system-coordinator history` to review
+the last 32 changes or `./system-coordinator matrix` to see patterns by boot.
+`./system-coordinator watch --json` emits one line when a decision or its evidence changes.
 
-`./queen ready` gives a one-time answer. `./queen wait` waits through
+`./system-coordinator ready` gives a one-time answer. `./system-coordinator wait` waits through
 interruptions and requires consecutive good readings. For example, in this
-checkout, `./queen wait && make benchmark` defers the local benchmark until
+checkout, `./system-coordinator wait && make benchmark` defers the local benchmark until
 conditions settle. The caller owns its workload. A readiness decision
 confers no authority to install software or change protection.
 
