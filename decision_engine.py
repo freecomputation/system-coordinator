@@ -143,12 +143,12 @@ class DecisionEngine:
         self.boot = None
         self.expires = None
 
-    def step(self, values, boot=0, at=None, expires=None):
+    def step(self, values, boot=0, at=None, expires=None, *, resumed=False):
         expired = at is not None and self.expires is not None and at >= self.expires
-        if self.boot != boot or expired:
+        if self.boot != boot or expired or resumed:
             self.reset()
             self.boot = boot
-            if expired:
+            if expired or resumed:
                 self.needs_confirmation = True
         self.expires = expires
         raw = decide(values)

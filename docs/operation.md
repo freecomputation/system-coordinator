@@ -69,6 +69,13 @@ requires two consecutive good samples before resuming, or three after
 repeated changes within the last eight samples. During stable conditions
 it reduces polling. It checks recovery more promptly.
 
+On Linux the coordinator compares boot time with awake time. A difference
+of at least one second across samples restarts confirmation, even if the
+previous sample has yet to expire. A probe interrupted by sleep contributes
+six unknowns. During long idle intervals only the two clocks are checked
+every five seconds. No extra service requests or journal entries are needed.
+An active probe may take additional time. See the [Python clock definitions](https://docs.python.org/3/library/time.html#time.CLOCK_BOOTTIME).
+
 For an optional live experiment, start a foreground watch with
 `./system-coordinator watch --tuning examples/tuning.json`. Use a private, user-owned
 regular file for your own settings. A complete [profile](../examples/tuning.json)

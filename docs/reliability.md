@@ -10,6 +10,7 @@ state directory and local subprocesses. No system services are changed.
 | [Sequences](../test_table.py) | Across 256 eight-sample memory sequences, can one good reading release a held job? |
 | [Observations](../test_decisions.py) | Can missing data, a stale boot, a service failure or a conflicting supply reading disappear? |
 | [Tuning](../test_tuning.py) | Can an incomplete profile change part of the running policy? |
+| [Suspend](../test_suspend.py) | Does a wakeup invalidate partial samples and require fresh confirmation without idle heartbeats? |
 | [Runtime](../test_runtime.py) | Do replay, journal replacement, locking, input limits and error reporting work on the target? |
 
 The single-sample table has two permitted states because trials can be

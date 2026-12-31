@@ -9,7 +9,7 @@ import time
 from decision_engine import MESSAGES, DecisionEngine, decide, kernel_state
 from observations import boot_time, observe
 from records import Journal
-from event_matrix import ORIGINS, current as fresh, frame, pattern
+from event_matrix import ORIGINS, current as fresh, frame, pattern, snapshot
 from tuning import update
 
 
@@ -43,11 +43,34 @@ def replay(stream, as_json):
         raise ValueError('replay needs at least one snapshot')
 
 
+def suspend_offset():
+    """Linux boot time includes sleep. Monotonic time counts awake time."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+
+
+def crossed_sleep(previous, current):
+    return abs(current - previous) >= 1.0
+
+
+def pause(seconds, offset):
+    """Check two clocks while idle. Run no probes and write no heartbeats."""
+    deadline = time.monotonic() + seconds
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or crossed_sleep(offset, suspend_offset()):
+            return
+        time.sleep(min(5.0, remaining))
+
+
 def sample(args, lifetime=None):
+    before = suspend_offset()
     boot = boot_time()
     started = int(time.clock_gettime(time.CLOCK_BOOTTIME))
     record = frame(observe(args.expected, args.fallback), boot, started, lifetime or args.interval * 2)
     now = int(time.clock_gettime(time.CLOCK_BOOTTIME))
+    if crossed_sleep(before, suspend_offset()):
+        # A probe may have started on AC and finished on battery.
+        record['facts'] = snapshot({})
     return record, fresh(record, boot, now)
 
 
@@ -72,6 +95,7 @@ def coordinate(args, journal=None):
     profile = {'interval': args.interval, 'confirmations': 2, 'max_age': 7200}
     last_tuning = None
     stop = time.clock_gettime(time.CLOCK_BOOTTIME) + args.timeout
+    offset = suspend_offset()
     while True:
         if waiting and time.clock_gettime(time.CLOCK_BOOTTIME) >= stop:
             return 1
@@ -79,7 +103,11 @@ def coordinate(args, journal=None):
         if journal:
             journal.check()
         record, facts = sample(args, lifetime)
-        current, event = engine.step(facts, record['boot'], record['at'], record['expires'])
+        next_offset = suspend_offset()
+        resumed = crossed_sleep(offset, next_offset)
+        offset = next_offset
+        current, event = engine.step(facts, record['boot'], record['at'], record['expires'],
+                                     resumed=resumed)
         if args.tuning:
             profile, result = update(profile, args.tuning, current)
             if result != last_tuning and result != 'unchanged':
@@ -100,14 +128,16 @@ def coordinate(args, journal=None):
         delay = min(engine.delay(), profile['max_age'] // 2)
         # A slower schedule never extends an already observed sample.
         delay = min(delay, max(5, lifetime - 5))
+        if resumed:
+            delay = min(delay, 5)
         if waiting:
             remaining = stop - time.clock_gettime(time.CLOCK_BOOTTIME)
             if remaining <= 0:
                 return 1
-            if current['optional_work'] == 'allow':
+            if current['optional_work'] == 'allow' and not crossed_sleep(offset, suspend_offset()):
                 return 0
             delay = min(delay, remaining)
-        time.sleep(delay)
+        pause(delay, offset)
 
 
 def main():
@@ -159,7 +189,7 @@ def main():
             display(current, 'current', args.json)
         return 0
     except KeyboardInterrupt:
-        return 130
+        return 0 if args.command == 'session' else 130
     except BlockingIOError:
         print('The system-coordinator is already recording this account.', file=sys.stderr)
     except (OSError, TypeError, ValueError, RecursionError):
