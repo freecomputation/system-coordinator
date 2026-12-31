@@ -5,7 +5,12 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
-CORE = HERE.parent / 'lib/trinity/system-console' if HERE.name == 'bin' else HERE
+if HERE.name == 'bin':
+    CORE = HERE.parent / 'lib/trinity/system-console'
+elif (HERE / 'coordinator.py').is_file():
+    CORE = HERE  # Standalone source tree.
+else:
+    CORE = HERE / 'console_core'  # Integrated Trinity checkout.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(CORE))
 from coordinator import main

@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -28,6 +29,36 @@ class RuntimeTests(unittest.TestCase):
         state = patch.dict(os.environ, XDG_STATE_HOME=tmp.name)
         state.start()
         self.addCleanup(state.stop)
+
+    def test_replay_in_each_layout_without_a_desktop(self):
+        fixture = (ROOT / 'examples/trial.jsonl').read_text()
+        modules = ('coordinator', 'observations', 'decision_engine', 'event_matrix',
+                   'records', 'self_repair', 'tuning')
+        reference = None
+        with tempfile.TemporaryDirectory() as work:
+            for program, library in [('system-coordinator', '.'),
+                                     ('system-coordinator', 'console_core'),
+                                     ('bin/system-coordinator', 'lib/trinity/system-console')]:
+                with tempfile.TemporaryDirectory(dir=work) as directory:
+                    base = Path(directory)
+                    executable = base / program
+                    executable.parent.mkdir(exist_ok=True)
+                    shutil.copyfile(ROOT / 'system-coordinator', executable)
+                    (base / library).mkdir(parents=True, exist_ok=True)
+                    for module in modules:
+                        filename = module + '.py'
+                        shutil.copyfile(ROOT / filename, base / library / filename)
+                    result = subprocess.run(
+                        [sys.executable, '-I', executable, 'replay', '--json'], cwd=work,
+                        input=fixture, text=True, capture_output=True, timeout=10,
+                        env={'HOME': work, 'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(result.stdout)
+                    if reference is None:
+                        reference = result.stdout
+                    self.assertEqual(result.stdout, reference)
+                    self.assertFalse(list(base.rglob('__pycache__')))
+            self.assertFalse((Path(work) / '.local').exists())
 
     def test_component_names(self):
         self.assertEqual(folder().name, 'system-coordinator')

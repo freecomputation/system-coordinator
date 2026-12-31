@@ -2,7 +2,7 @@
 
 # system-coordinator
 
-**System coordination for [Trinity GNU/Linux](https://github.com/freecomputation/trinity)**
+**Background coordination for [Trinity](https://github.com/freecomputation/trinity)**
 
 [Try a replay](#try-a-replay) · [event-matrix](event_matrix.py) · [decision-engine](decision_engine.py) · [Live tuning](docs/operation.md#live-tuning) · [Reliability](docs/reliability.md)
 
@@ -38,15 +38,18 @@ live system state and writes no history.
 
 ## On the workstation
 
-The Trinity workstation preview is designed to start a quiet, unprivileged coordinator
-at MATE login. No terminal is needed. A standalone checkout remains useful
-for testing. Use the same command in both environments.
+This is Trinity's unprivileged backend process. The same command works
+from this repository and from the integrated Trinity checkout. It requires
+no graphical session. Trisquel supplies the desktop. MATE login integration
+is an optional part of the separate workstation trial.
 
 ```sh
 ./system-coordinator status
 ./system-coordinator watch
 ```
 
+For quiet operation under a session manager, use `./system-coordinator session`.
+It runs until stopped. It can repair its own history once from a verified local copy.
 Only one writer is allowed. Use Ctrl+C to leave a foreground watch. Run `./system-coordinator history` to review
 the last 32 changes or `./system-coordinator event-matrix` to see patterns by boot.
 `./system-coordinator watch --json` emits one line when a decision or its evidence changes.
